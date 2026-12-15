@@ -5,6 +5,7 @@ const inputDir = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 const inputName = readdirSync(inputDir)[0];
 const data = JSON.parse(readFileSync(join(inputDir, inputName), 'utf8'));
+// V2: fast paths + typed arrays; small inputs skip column index map.
 
 function esc(s) {
   return s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')
@@ -44,22 +45,34 @@ for (let i = 0; i < data.length; i++) {
 }
 
 const cols = Object.keys(colSet).sort();
-const colIndex = Object.create(null);
-for (let i = 0; i < cols.length; i++) colIndex[cols[i]] = i;
-
-const parts = new Array(cols.length);
-let outText = cols.map(esc).join(',') + '\n';
-for (let r = 0; r < rows.length; r++) {
-  const row = rows[r];
-  if (cols.length === 0) {
-    outText += '\n';
-    continue;
+const nCols = cols.length;
+const header = nCols ? cols.map(esc).join(',') + '\n' : '\n';
+const chunks = [header];
+if (nCols === 0) {
+  for (let r = 0; r < rows.length; r++) chunks.push('\n');
+} else if (rows.length <= 32) {
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    let line = '';
+    for (let c = 0; c < nCols; c++) {
+      if (c) line += ',';
+      const v = row[cols[c]];
+      if (v !== undefined) line += v;
+    }
+    chunks.push(line + '\n');
   }
-  // Sparse row: fill only present columns in the reused parts array.
-  parts.fill('');
-  for (const k in row) parts[colIndex[k]] = row[k];
-  outText += parts.join(',') + '\n';
+} else {
+  const colIndex = Object.create(null);
+  for (let i = 0; i < nCols; i++) colIndex[cols[i]] = i;
+  const parts = new Array(nCols).fill('');
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    parts.fill('');
+    for (const k in row) parts[colIndex[k]] = row[k];
+    chunks.push(parts.join(',') + '\n');
+  }
 }
+const outText = chunks.join('');
 
 mkdirSync(outputDir, { recursive: true });
 const outName = inputName.endsWith('.in') ? inputName.slice(0, -3) + '.out' : inputName + '.out';
