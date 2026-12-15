@@ -7,8 +7,11 @@ const inputName = readdirSync(inputDir)[0];
 const data = JSON.parse(readFileSync(join(inputDir, inputName), 'utf8'));
 
 function esc(s) {
-  return (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) ? '"' + s.split('"').join('""') + '"' : s;
+  return s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')
+    ? '"' + s.split('"').join('""') + '"'
+    : s;
 }
+// CSV quote: only when comma, quote, LF or CR present; double inner quotes.
 
 function cell(v) {
   if (v === null) return '';
@@ -52,6 +55,7 @@ for (let r = 0; r < rows.length; r++) {
     outText += '\n';
     continue;
   }
+  // Sparse row: fill only present columns in the reused parts array.
   parts.fill('');
   for (const k in row) parts[colIndex[k]] = row[k];
   outText += parts.join(',') + '\n';
